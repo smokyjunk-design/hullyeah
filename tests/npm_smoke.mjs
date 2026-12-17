@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { evalPipe, exportAsset, getHullyeah } from "../lib/index.mjs";
+import { fileURLToPath } from "node:url";
+import { evalPipe, exportAsset, getHullyeah, loadHullyeah } from "../lib/index.mjs";
 
 const script = `
 statue = scan_fixture("statue", subdiv=6, noise=0.006, holes=4, floaters=5, flip=0.2, scale=100)
@@ -209,6 +210,26 @@ function runMcpScript(cmd, args) {
   });
   assert.equal(proc.status, 0, `${cmd} failed: ${proc.stderr}`);
   return proc.stdout.trim().split("\n").map((l) => JSON.parse(l));
+}
+
+{
+  const wasmPath = fileURLToPath(new URL("../wasm/hullyeah.wasm", import.meta.url));
+  const wasmBytes = readFileSync(wasmPath);
+  assert.throws(
+    () => new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), {}),
+    /import/i,
+    "raw wasm must not instantiate with empty imports (host FS is required)"
+  );
+  const noFs = await loadHullyeah(wasmBytes);
+  const noFsSess = noFs.createSession();
+  const rockNoFs = noFsSess.eval(
+    'a = scan_fixture("rock", subdiv=4) | weld() | fix_normals() | normalize(height=1.0)\nassert watertight\n',
+    { strict: true }
+  );
+  assert.equal(rockNoFs.ok, true, `stubs must still eval scan_fixture:\n${rockNoFs.text}`);
+  const loadNoFs = noFsSess.eval('x = load("missing.glb")\n', { strict: true });
+  assert.equal(loadNoFs.ok, false, "in-pipe load() without readFile must fail");
+  noFsSess.free();
 }
 
 const wasmMcpRes = runMcpScript(process.execPath, [resolve("bin/hullyeah-mcp.mjs")]);
