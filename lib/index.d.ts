@@ -22,7 +22,8 @@ export interface HullyeahEngine {
 }
 
 export function loadHullyeah(
-  wasmSource: WebAssembly.Module | ArrayBuffer | Uint8Array | Response
+  wasmSource: WebAssembly.Module | ArrayBuffer | Uint8Array | Response,
+  opts?: { readFile?: (path: string) => Uint8Array | Buffer | null }
 ): Promise<HullyeahEngine>;
 export function getHullyeah(): Promise<HullyeahEngine>;
 export function evalPipe(code: string, opts?: { strict?: boolean }): Promise<EvalResult>;

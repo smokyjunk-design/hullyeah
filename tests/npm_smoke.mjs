@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { evalPipe, exportAsset, getHullyeah } from "../lib/index.mjs";
 
@@ -155,6 +155,24 @@ assert.deepEqual([...zebraBytes.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
 const s = engine.createSession();
 const loaded = s.loadMesh("reloaded", "glb", glbBytes);
 assert.equal(loaded.ok, true, `WASM loadMesh(.glb) failed: ${loaded.text}`);
+
+const tmpGlb = resolve("tmp_inpipe_load.glb");
+writeFileSync(tmpGlb, glbBytes);
+try {
+  const inPipe = await evalPipe(
+    `reloaded = load(${JSON.stringify(tmpGlb)})
+  | weld(eps=1e-4)
+  | fix_normals()
+assert watertight
+`,
+    { strict: true }
+  );
+  assert.equal(inPipe.ok, true, `in-pipe WASM load() failed:\n${inPipe.text}`);
+  assert.ok(inPipe.text.includes("WT=ok"), inPipe.text);
+} finally {
+  try { unlinkSync(tmpGlb); } catch { /* ignore */ }
+}
+
 assert.equal(s.tx("checkpoint", "snap1").ok, true);
 const rDec = s.eval("| decimate(tris=80)", { strict: true });
 assert.equal(rDec.ok, true);
